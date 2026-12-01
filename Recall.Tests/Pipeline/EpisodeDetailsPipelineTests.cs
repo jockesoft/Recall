@@ -128,8 +128,10 @@ public sealed class EpisodeDetailsPipelineTests
         html.Should().MatchRegex("<img class=\"tvdb-hero__art\" src=\"[^\"]+episodes/101.jpg\" alt=\"\" fetchpriority=\"high\" loading=\"eager\"");
         html.Should().NotContain("Poster for", "an episode has no poster");
         html.Should().Contain("<a class=\"tvdb-back-link tvdb-hero__back\" href=\"/Series/Details/79\">");
-        html.Should().Contain("<a class=\"tvdb-hero__parent tvdb-link-plain\" href=\"/Series/Details/79\">Episode Test Series</a>");
-        html.Should().Contain("<h1 class=\"tvdb-hero__title\">Pilot</h1>");
+        html.Should().Contain("<h1 class=\"tvdb-hero__title\"><span class=\"tvdb-hero__parent-line\">"
+                              + "<a class=\"tvdb-hero__parent tvdb-link-plain\" href=\"/Series/Details/79\">Episode Test Series</a>"
+                              + "<span class=\"visually-hidden\">: </span></span><span class=\"tvdb-hero__title-text\">Pilot</span></h1>",
+            "the series is a link on its own line in the heading, and the separator is not drawn");
         html.Should().Contain("<p class=\"tvdb-hero__meta\"><span class=\"tvdb-mono\">S01</span> · <span class=\"tvdb-mono\">E1</span> · 1 h 8 min · Aired Jan 5, 2020</p>",
             "the code is data in mono, the dot between its parts is not");
     }

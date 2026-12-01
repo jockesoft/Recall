@@ -92,13 +92,33 @@ public sealed class PageTitlesPipelineTests
         One(html, "<meta name=\"twitter:title\" content=\"([^\"]*)\"").Should().Be(expected);
     }
 
-    [Test]
-    public async Task AnEpisodeTitledTba_Should_StillSaySoOnThePage()
-    {
-        var html = await PageAsync($"/Episodes/Details/{ToBeAnnounced}");
+    // ---- the heading: one text, drawn as two lines ---------------------------------
 
-        One(html, "<h1[^>]*>(.*?)</h1>").Trim().Should().Be("TBA", "only the page's titles leave it out");
+    [TestCase(Titled, "Law & Order's Test: Say \"When\"", TestName = "The heading of an episode with a title")]
+    [TestCase(Untitled, "Law & Order's Test S06E09", TestName = "The heading of an episode without a title")]
+    [TestCase(ToBeAnnounced, "Law & Order's Test: TBA", TestName = "The heading of an episode titled TBA: only the page's titles leave it out")]
+    public async Task AnEpisodesHeading_Should_ReadAsTheSeriesAndTheEpisode(int episodeId, string expected)
+    {
+        HeadingText(await PageAsync($"/Episodes/Details/{episodeId}")).Should().Be(expected, "exactly, with no other space: it is what a search engine and a screen reader read");
     }
+
+    [TestCase(Titled)]
+    [TestCase(Untitled)]
+    public async Task TheSeriesInTheHeading_Should_BeALinkThatWorks(int episodeId)
+    {
+        var html = await PageAsync($"/Episodes/Details/{episodeId}");
+
+        var link = Regex.Match(html, "<h1[^>]*>.*?<a [^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>.*?</h1>", RegexOptions.Singleline);
+        link.Success.Should().BeTrue("the heading holds the link");
+        WebUtility.HtmlDecode(link.Groups[2].Value).Should().Be(SeriesName, "and the link is the series' name alone");
+        link.Groups[1].Value.Should().Be($"/Series/Details/{SeriesId}");
+        (await PageAsync(link.Groups[1].Value)).Should().Contain("The series overview.");
+    }
+
+    [TestCase("/Series/Details/91", "Law & Order's Test")]
+    [TestCase("/Movies/Details/92", "Heat")]
+    public async Task TheOtherDetailsPages_Should_KeepTheirPlainHeading(string path, string expected) =>
+        One(await PageAsync(path), "<h1 class=\"tvdb-hero__title\">([^<]*)</h1>").Should().Be(expected);
 
     [TestCase("/Episodes/Details/9101", "TVEpisode", "The episode overview.")]
     [TestCase("/Series/Details/91", "TVSeries", "The series overview.")]
@@ -136,6 +156,14 @@ public sealed class PageTitlesPipelineTests
         var matches = Regex.Matches(html, pattern, RegexOptions.Singleline);
         matches.Count.Should().Be(1, pattern);
         return WebUtility.HtmlDecode(matches[0].Groups[1].Value);
+    }
+
+    /// <summary>The text of the page's one h1, its tags taken away and nothing else.</summary>
+    private static string HeadingText(string html)
+    {
+        var matches = Regex.Matches(html, "<h1[^>]*>(.*?)</h1>", RegexOptions.Singleline);
+        matches.Count.Should().Be(1, "a page has one h1");
+        return WebUtility.HtmlDecode(Regex.Replace(matches[0].Groups[1].Value, "<[^>]+>", ""));
     }
 
     /// <summary>The description of the page's one JSON-LD object of the type.</summary>
