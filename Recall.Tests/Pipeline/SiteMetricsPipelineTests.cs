@@ -245,6 +245,8 @@ public sealed class SiteMetricsPipelineTests
             .Should().Contain("<th scope=\"row\">Add a series to the library</th> <td class=\"text-end tvdb-mono\">8</td> <td class=\"text-end tvdb-mono\">2</td>",
                 "one row per action, pressed then done");
         html.Should().Contain("Last 30 days");
+        WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, @"\s+", " "))
+            .Should().Contain($"Counts before {Recall.Web.Infrastructure.Display.DisplayDate.Format(CrawlerUserAgents.WidenedOn, today)}, when crawler detection was widened, include some crawlers as visitors.");
     }
 
     private sealed class HeaderAuthenticationHandler(

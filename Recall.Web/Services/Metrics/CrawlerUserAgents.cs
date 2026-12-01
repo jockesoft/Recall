@@ -18,6 +18,13 @@ namespace Recall.Web.Services.Metrics;
 public static class CrawlerUserAgents
 {
     /// <summary>
+    /// When the rule went from the named list alone to this one: the UTC date
+    /// of the deploy. Counts before it hold some crawlers as visitors, and
+    /// <c>/Admin/Metrics</c> says so. Change it with the rule.
+    /// </summary>
+    public static readonly DateOnly WidenedOn = new(2026, 12, 1);
+
+    /// <summary>
     /// Known search engines, link previews and AI crawlers. Most are caught by
     /// a word as well; the list says who they are, and holds the ones whose
     /// names say nothing (WhatsApp, ChatGPT-User).
