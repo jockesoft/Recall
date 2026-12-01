@@ -204,16 +204,19 @@ public sealed class DetailsModel(
         if (HasAired && AiredDate is { } aired)
             meta.Add($"Aired {DisplayDate.Format(aired, Today)}");
 
+        // The heading of an episode without a title is its code: "Silo S02E05".
+        var codeAsTitle = string.IsNullOrWhiteSpace(episode.Name) ? TitleSummary.EpisodeCode(episode) : null;
+
         return new TitleHeroModel
         {
-            Name = name,
+            Name = codeAsTitle ?? name,
             ShowPoster = false,
             BackgroundUrl = Art.Url,
             Back = seriesId is { } backTo
                 ? new TitleBackLink(SeriesName ?? "Back to the series", "/Series/Details", UseHistory: false, RouteId: backTo)
                 : new TitleBackLink("Back", "/Search", UseHistory: true),
             Parent = seriesId is { } parentId && !string.IsNullOrWhiteSpace(SeriesName)
-                ? new TitleParentLink(SeriesName, "/Series/Details", parentId)
+                ? new TitleParentLink(SeriesName, "/Series/Details", parentId, Separator: codeAsTitle is null ? ": " : " ")
                 : null,
             Status = FinaleText is { } finale ? new TitleStatusChip(finale, Active: false) : null,
             MetaCode = MetaCode,

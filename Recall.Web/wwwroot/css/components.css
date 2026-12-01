@@ -1924,7 +1924,22 @@ dl.row dd a.tvdb-inline-edit {
     min-height: calc(var(--tvdb-width-hero-poster) * 3 / 2);
 }
 
-/* What the title belongs to (an episode's series), above it. */
+/* What the title belongs to (an episode's series): inside the heading, on a line
+   of its own above the title, in the body's type and not the heading's. */
+.tvdb-hero__parent-line {
+    display: block;
+    font-family: var(--bs-body-font-family);
+    font-size: var(--bs-body-font-size);
+    font-weight: var(--bs-body-font-weight);
+    line-height: var(--bs-body-line-height);
+    letter-spacing: normal;
+    overflow-wrap: normal;
+}
+
+.tvdb-hero__title-text {
+    display: block;
+}
+
 .tvdb-hero__parent {
     display: inline-block;
     margin-bottom: var(--tvdb-space-1);

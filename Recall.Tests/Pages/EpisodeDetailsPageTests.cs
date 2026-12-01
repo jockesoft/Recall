@@ -486,6 +486,21 @@ public sealed class EpisodeDetailsPageTests
         hero.Parent.Should().BeNull();
     }
 
+    [TestCase(null, 52, 1, "S52E01", " ", TestName = "Without a title, its code")]
+    [TestCase("  ", 52, 1, "S52E01", " ", TestName = "With a blank title, its code")]
+    [TestCase(null, null, null, "Untitled episode", ": ", TestName = "Without a title or numbers")]
+    [TestCase("TBA", 52, 1, "TBA", ": ", TestName = "Titled TBA, that")]
+    public async Task TheHeading_Should_BeTheSeries_AndTheTitleOrTheCode(string? title, int? season, int? number, string heading, string separator)
+    {
+        _tvDb.Setup(x => x.GetEpisodeDetailsAsync(E1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Episode { Id = E1, SeriesId = SeriesId, SeasonNumber = season, Number = number, Name = title, Aired = "2026-09-27" });
+
+        var hero = await HeroOf(E1);
+
+        hero.Name.Should().Be(heading);
+        hero.Parent.Should().Be(new TitleParentLink("Saturday Night Live", "/Series/Details", SeriesId, separator));
+    }
+
     // ---- the Up next card's check posts here ----
 
     [Test]

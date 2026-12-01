@@ -66,6 +66,12 @@ public static class TitleSummary
             : name;
     }
 
+    /// <summary>"S02E05"; null without both numbers.</summary>
+    public static string? EpisodeCode(Episode episode) =>
+        episode is { SeasonNumber: { } season, Number: { } number }
+            ? string.Create(CultureInfo.InvariantCulture, $"S{season:D2}E{number:D2}")
+            : null;
+
     /// <summary>
     /// An episode's page title, before the site's name: "Silo S02E05:
     /// Descent", or "Silo S02E05" for one without a title. A piece that is not
@@ -74,10 +80,7 @@ public static class TitleSummary
     /// </summary>
     public static string EpisodePageTitle(string? seriesName, Episode episode)
     {
-        var code = episode is { SeasonNumber: { } season, Number: { } number }
-            ? string.Create(CultureInfo.InvariantCulture, $"S{season:D2}E{number:D2}")
-            : null;
-        var place = string.Join(' ', new[] { seriesName?.Trim(), code }.Where(part => !string.IsNullOrEmpty(part)));
+        var place = string.Join(' ', new[] { seriesName?.Trim(), EpisodeCode(episode) }.Where(part => !string.IsNullOrEmpty(part)));
         var title = episode.Name?.Trim() ?? string.Empty;
 
         if (title.Length == 0

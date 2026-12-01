@@ -26,7 +26,7 @@ public sealed class TitleHeroModel
     /// </summary>
     public bool ShowPoster { get; init; } = true;
 
-    /// <summary>What the title belongs to, as a link above it: an episode's series.</summary>
+    /// <summary>What the title belongs to, as a link above it, in the same heading: an episode's series.</summary>
     public TitleParentLink? Parent { get; init; }
 
     /// <summary>16:9 art behind the hero, decorative. Null: a plain dark gradient.</summary>
@@ -81,8 +81,9 @@ public sealed class TitleHeroModel
 /// <param name="RouteId">The page's id, for a page that has one (an episode's series).</param>
 public sealed record TitleBackLink(string Text, string Page, bool UseHistory, int? RouteId = null);
 
-/// <summary>A link above the title to what it belongs to: an episode's series.</summary>
-public sealed record TitleParentLink(string Text, string Page, int RouteId);
+/// <summary>A link above the title, inside the heading, to what it belongs to: an episode's series.</summary>
+/// <param name="Separator">Between the two in the heading's text ("Silo: Descent"), for search engines and screen readers; not drawn.</param>
+public sealed record TitleParentLink(string Text, string Page, int RouteId, string Separator = ": ");
 
 /// <summary>"Airs" and the release time, at the end of the meta line.</summary>
 public sealed record TitleMetaRelease(string Prefix, ReleaseTimeModel Release);

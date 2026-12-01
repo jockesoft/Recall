@@ -52,10 +52,14 @@
 
                 @if (Model.Parent is { } parent)
                 {
-                    <a asp-page="@parent.Page" asp-route-id="@parent.RouteId" class="tvdb-hero__parent tvdb-link-plain">@parent.Text</a>
+                    @* One heading, "Silo: Descent", drawn as two lines: the series as a link above the
+                       title, and what joins them in the text not drawn. Written on one line, so the text has no other space. *@
+                    <h1 class="tvdb-hero__title"><span class="tvdb-hero__parent-line"><a asp-page="@parent.Page" asp-route-id="@parent.RouteId" class="tvdb-hero__parent tvdb-link-plain">@parent.Text</a><span class="visually-hidden">@parent.Separator</span></span><span class="tvdb-hero__title-text">@Model.Name</span></h1>
                 }
-
-                <h1 class="tvdb-hero__title">@Model.Name</h1>
+                else
+                {
+                    <h1 class="tvdb-hero__title">@Model.Name</h1>
+                }
 
                 @{
                     var hasCode = Model.MetaCode is not null;
