@@ -16,7 +16,7 @@ namespace Recall.Tests.Pipeline;
 [TestFixture]
 public sealed class PageTitlesPipelineTests
 {
-    private const int SeriesId = 91, MovieId = 92, Titled = 9101, Untitled = 9102;
+    private const int SeriesId = 91, MovieId = 92, Titled = 9101, Untitled = 9102, ToBeAnnounced = 9103;
     private const string SeriesName = "Law & Order's Test";
     private const string SiteDescription =
         "Recall.nu is a free TV show tracker: follow the shows you watch, get notified when new episodes air, and build a list of favorites.";
@@ -41,11 +41,13 @@ public sealed class PageTitlesPipelineTests
                 Episodes =
                 [
                     new EpisodeSummary { Id = Titled, SeasonNumber = 6, EpisodeNumber = 8, Name = "Say \"When\"", Aired = new DateOnly(2020, 1, 1) },
-                    new EpisodeSummary { Id = Untitled, SeasonNumber = 6, EpisodeNumber = 9, Aired = new DateOnly(2020, 1, 8) }
+                    new EpisodeSummary { Id = Untitled, SeasonNumber = 6, EpisodeNumber = 9, Aired = new DateOnly(2020, 1, 8) },
+                    new EpisodeSummary { Id = ToBeAnnounced, SeasonNumber = 6, EpisodeNumber = 10, Name = "TBA", Aired = new DateOnly(2020, 1, 15) }
                 ]
             });
         Episode(Titled, 8, "Say \"When\"", "The episode overview.");
         Episode(Untitled, 9, null, null);
+        Episode(ToBeAnnounced, 10, "TBA", null);
 
         _factory.TheTvDb.Setup(x => x.GetMovieAggregateByIdAsync(MovieId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MovieAggregate
@@ -78,6 +80,7 @@ public sealed class PageTitlesPipelineTests
 
     [TestCase("/Episodes/Details/9101", "Law & Order's Test S06E08: Say \"When\" - Recall.nu", TestName = "An episode with a title")]
     [TestCase("/Episodes/Details/9102", "Law & Order's Test S06E09 - Recall.nu", TestName = "An episode without a title")]
+    [TestCase("/Episodes/Details/9103", "Law & Order's Test S06E10 - Recall.nu", TestName = "An episode titled TBA")]
     [TestCase("/Series/Details/91", "Law & Order's Test - Recall.nu", TestName = "A series")]
     [TestCase("/Movies/Details/92", "Heat (1995) - Recall.nu", TestName = "A movie")]
     public async Task TheTitle_Should_BeTheSame_InTheTab_OnOpenGraph_AndOnTwitter(string path, string expected)
@@ -87,6 +90,14 @@ public sealed class PageTitlesPipelineTests
         One(html, "<title>(.*?)</title>").Should().Be(expected);
         One(html, "<meta property=\"og:title\" content=\"([^\"]*)\"").Should().Be(expected);
         One(html, "<meta name=\"twitter:title\" content=\"([^\"]*)\"").Should().Be(expected);
+    }
+
+    [Test]
+    public async Task AnEpisodeTitledTba_Should_StillSaySoOnThePage()
+    {
+        var html = await PageAsync($"/Episodes/Details/{ToBeAnnounced}");
+
+        One(html, "<h1[^>]*>(.*?)</h1>").Trim().Should().Be("TBA", "only the page's titles leave it out");
     }
 
     [TestCase("/Episodes/Details/9101", "TVEpisode", "The episode overview.")]

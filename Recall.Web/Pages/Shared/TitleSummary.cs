@@ -69,7 +69,8 @@ public static class TitleSummary
     /// <summary>
     /// An episode's page title, before the site's name: "Silo S02E05:
     /// Descent", or "Silo S02E05" for one without a title. A piece that is not
-    /// known (the series, the numbers) is left out.
+    /// known (the series, the numbers) is left out, and so is TheTVDB's "TBA"
+    /// or "TBD" for a title nobody knows yet.
     /// </summary>
     public static string EpisodePageTitle(string? seriesName, Episode episode)
     {
@@ -79,7 +80,9 @@ public static class TitleSummary
         var place = string.Join(' ', new[] { seriesName?.Trim(), code }.Where(part => !string.IsNullOrEmpty(part)));
         var title = episode.Name?.Trim() ?? string.Empty;
 
-        if (title.Length == 0)
+        if (title.Length == 0
+            || title.Equals("TBA", StringComparison.OrdinalIgnoreCase)
+            || title.Equals("TBD", StringComparison.OrdinalIgnoreCase))
             return place.Length == 0 ? "Episode" : place;
 
         return place.Length == 0 ? title : $"{place}: {title}";
