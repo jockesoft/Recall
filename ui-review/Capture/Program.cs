@@ -731,6 +731,13 @@ using var playwright = await Playwright.CreateAsync();
 await using var browser = await BrowserLaunch.LaunchAsync(playwright.Chromium);
 await using var webkit = shots.Any(s => s.Engine == Engine.WebKit) ? await BrowserLaunch.LaunchAsync(playwright.Webkit) : null;
 
+// The app counts a user agent with "headless" in it as a crawler's
+// (CrawlerUserAgents), which would leave admin_metrics without a visitor: the
+// shots send this browser's own user agent without the word.
+string chromiumUserAgent;
+await using (var probe = await browser.NewContextAsync())
+    chromiumUserAgent = (await (await probe.NewPageAsync()).EvaluateAsync<string>("navigator.userAgent")).Replace("HeadlessChrome", "Chrome");
+
 // What WebKit pretends to be: an iPhone's Safari (its user agent and pixel density), at the phone viewport.
 var iPhone = playwright.Devices["iPhone 13"];
 
@@ -1129,7 +1136,7 @@ async Task<ShotResult> CaptureAsync(Shot shot, Viewport viewport)
         IsMobile = viewport.IsMobile,
         HasTouch = viewport.IsMobile,
         Locale = "en-US",
-        UserAgent = shot.UserAgent ?? (isWebKit ? iPhone.UserAgent : null),
+        UserAgent = shot.UserAgent ?? (isWebKit ? iPhone.UserAgent : chromiumUserAgent),
     });
     if (shot.InitScript is not null)
         await context.AddInitScriptAsync(shot.InitScript);

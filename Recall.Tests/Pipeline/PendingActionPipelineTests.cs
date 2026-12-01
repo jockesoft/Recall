@@ -78,12 +78,18 @@ public abstract class PendingActionPipelineFixture
         _library.Invocations.Clear();
     }
 
-    protected HttpClient Browser() => _factory.CreateClient(new WebApplicationFactoryClientOptions
+    protected HttpClient Browser()
     {
-        BaseAddress = new Uri("https://localhost"),
-        AllowAutoRedirect = false,
-        HandleCookies = true
-    });
+        var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = true
+        });
+        // As every browser does: a request without one counts as a crawler's.
+        browser.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0");
+        return browser;
+    }
 
     protected static string Antiforgery(string html) =>
         Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;

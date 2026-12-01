@@ -137,6 +137,21 @@ public sealed class SiteMetricsPipelineTests
         Counted().Should().Equal(new Dictionary<string, long> { [SiteMetricKeys.CrawlerView] = 2 });
     }
 
+    [TestCase("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))")]
+    [TestCase("TokenFoundryBot/1.0 (TFBot@service.alibaba.com)")]
+    [TestCase(null)]
+    public async Task AnUnlistedCrawler_OrARequestWithoutAUserAgent_Should_BeNoVisitor_OnTheSignInPageEither(string? userAgent)
+    {
+        using var crawler = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        if (userAgent is not null)
+            crawler.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent).Should().BeTrue();
+
+        await crawler.GetAsync($"/Series/Details/{RecallWebApplicationFactory.KnownSeriesId}");
+        await crawler.GetAsync("/Account/Login");
+
+        Counted().Should().Equal(new Dictionary<string, long> { [SiteMetricKeys.CrawlerView] = 2 });
+    }
+
     [Test]
     public async Task NothingAboutTheVisitor_Should_ReachTheTable()
     {
@@ -230,6 +245,8 @@ public sealed class SiteMetricsPipelineTests
             .Should().Contain("<th scope=\"row\">Add a series to the library</th> <td class=\"text-end tvdb-mono\">8</td> <td class=\"text-end tvdb-mono\">2</td>",
                 "one row per action, pressed then done");
         html.Should().Contain("Last 30 days");
+        WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, @"\s+", " "))
+            .Should().Contain($"Counts before {Recall.Web.Infrastructure.Display.DisplayDate.Format(CrawlerUserAgents.WidenedOn, today)}, when crawler detection was widened, include some crawlers as visitors.");
     }
 
     private sealed class HeaderAuthenticationHandler(

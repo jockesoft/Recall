@@ -1,6 +1,7 @@
 @page
 @model Recall.Web.Pages.Admin.MetricsModel
 @using Recall.Web.Pages.Admin
+@using Recall.Web.Services.Metrics
 @{
     ViewData["Title"] = "Site metrics";
     var report = Model.Report;
@@ -13,6 +14,7 @@
     <p class="tvdb-prose text-muted mb-4">
         Daily totals by UTC date, with nothing about who visited. Views by known crawlers are counted on their own
         and left out of every other figure. Today is @DisplayDate.Format(report.Today, Model.Today) and still counting.
+        Counts before @DisplayDate.Format(CrawlerUserAgents.WidenedOn, Model.Today), when crawler detection was widened, include some crawlers as visitors.
     </p>
 
     <section class="tvdb-page-section" aria-labelledby="funnelHeading">
