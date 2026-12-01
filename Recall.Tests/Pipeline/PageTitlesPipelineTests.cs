@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -17,6 +18,8 @@ public sealed class PageTitlesPipelineTests
 {
     private const int SeriesId = 91, MovieId = 92, Titled = 9101, Untitled = 9102;
     private const string SeriesName = "Law & Order's Test";
+    private const string SiteDescription =
+        "Recall.nu is a free TV show tracker: follow the shows you watch, get notified when new episodes air, and build a list of favorites.";
 
     private RecallWebApplicationFactory _factory = null!;
     private HttpClient _client = null!;
@@ -86,6 +89,29 @@ public sealed class PageTitlesPipelineTests
         One(html, "<meta name=\"twitter:title\" content=\"([^\"]*)\"").Should().Be(expected);
     }
 
+    [TestCase("/Episodes/Details/9101", "TVEpisode", "The episode overview.")]
+    [TestCase("/Series/Details/91", "TVSeries", "The series overview.")]
+    [TestCase("/Movies/Details/92", "Movie", "The movie overview.")]
+    public async Task ADetailsPage_Should_DescribeRecallAsTheWebSite_AndTheTitleAsItself(string path, string type, string overview)
+    {
+        var html = await PageAsync(path);
+
+        Description(html, "WebSite").Should().Be(SiteDescription);
+        Description(html, type).Should().Be(overview);
+        One(html, "<meta name=\"description\" content=\"([^\"]*)\"").Should().Be(overview);
+    }
+
+    [TestCase("/")]
+    [TestCase("/Privacy")]
+    [TestCase("/Account/Login")]
+    public async Task AnyOtherPage_Should_DescribeRecallAsTheWebSite_AndItselfInTheMetaDescription(string path)
+    {
+        var html = await PageAsync(path);
+
+        Description(html, "WebSite").Should().Be(SiteDescription);
+        One(html, "<meta name=\"description\" content=\"([^\"]*)\"").Should().NotBeEmpty().And.NotBe(SiteDescription, "the page has a description of its own");
+    }
+
     private async Task<string> PageAsync(string path)
     {
         var response = await _client.GetAsync(path);
@@ -99,5 +125,18 @@ public sealed class PageTitlesPipelineTests
         var matches = Regex.Matches(html, pattern, RegexOptions.Singleline);
         matches.Count.Should().Be(1, pattern);
         return WebUtility.HtmlDecode(matches[0].Groups[1].Value);
+    }
+
+    /// <summary>The description of the page's one JSON-LD object of the type.</summary>
+    private static string? Description(string html, string type)
+    {
+        // Razor writes the + of application/ld+json as an entity.
+        var objects = Regex.Matches(html, "<script type=\"application/ld(?:\\+|&#x2B;)json\">(.*?)</script>", RegexOptions.Singleline)
+            .Select(m => JsonDocument.Parse(m.Groups[1].Value).RootElement)
+            .Where(o => o.GetProperty("@type").GetString() == type)
+            .ToList();
+
+        objects.Should().ContainSingle(because: type);
+        return objects[0].GetProperty("description").GetString();
     }
 }
