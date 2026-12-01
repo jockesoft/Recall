@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Recall.Web.Services.Metrics;
 
 /// <summary>
@@ -13,7 +15,8 @@ namespace Recall.Web.Services.Metrics;
 /// themselves, which is what catches those nobody has listed,</item>
 /// <item>one of the <see cref="Monitors"/>.</item>
 /// </list>
-/// All matched anywhere in the user agent, ignoring case.
+/// All matched anywhere in the user agent, ignoring case, once the names in
+/// <see cref="Exceptions"/> have been taken out of it.
 /// </summary>
 public static class CrawlerUserAgents
 {
@@ -51,7 +54,22 @@ public static class CrawlerUserAgents
         "Uptime-Kuma", "Pingdom", "StatusCake", "Site24x7", "Zabbix", "check_http"
     ];
 
+    /// <summary>
+    /// Names that hold one of the words above but belong to people's devices.
+    /// Only the name itself is overlooked, where it starts a word: a crawler
+    /// that mentions one is still a crawler by the rest of its user agent, and
+    /// so is one whose own name merely ends with it ("FocuBot").
+    /// </summary>
+    public static IReadOnlyList<string> Exceptions { get; } =
+    [
+        "CUBOT"   // Android phones: "Android 12; CUBOT KINGKONG 7"
+    ];
+
     private static readonly string[] AllTokens = [.. Named, .. Words, .. Monitors];
+
+    private static readonly Regex ExceptionNames = new(
+        $"(?<![a-z0-9])(?:{string.Join('|', Exceptions.Select(Regex.Escape))})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     public static bool IsCrawler(HttpRequest request) => IsCrawler(request.Headers.UserAgent.ToString());
 
@@ -60,9 +78,11 @@ public static class CrawlerUserAgents
         if (string.IsNullOrWhiteSpace(userAgent))
             return true;
 
+        var judged = ExceptionNames.Replace(userAgent, " ");
+
         foreach (var token in AllTokens)
         {
-            if (userAgent.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (judged.Contains(token, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 

@@ -62,6 +62,21 @@ public sealed class CrawlerUserAgentsTests
     public void APersonsBrowser_Should_StayAVisitor(string userAgent) =>
         CrawlerUserAgents.IsCrawler(userAgent).Should().BeFalse();
 
+    // ---- the exceptions: people's devices whose name holds "bot" -----------------
+
+    [TestCase("Mozilla/5.0 (Linux; Android 12; CUBOT KINGKONG 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36")]
+    [TestCase("Mozilla/5.0 (Linux; Android 12; Cubot KingKong 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36")]
+    [TestCase("Mozilla/5.0 (Linux; Android 12; cubot kingkong 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36")]
+    [TestCase("Mozilla/5.0 (Linux; Android 9; CUBOT_X18_Plus) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36")]
+    public void ACubotPhone_Should_StayAVisitor(string userAgent) =>
+        CrawlerUserAgents.IsCrawler(userAgent).Should().BeFalse();
+
+    [TestCase("Mozilla/5.0 (Linux; Android 12; CUBOT KINGKONG 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")]
+    [TestCase("Mozilla/5.0 (Linux; Android 12; CUBOT KINGKONG 7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Mobile Safari/537.36")]
+    [TestCase("FocuBot/1.0")]
+    public void ACrawler_Should_NotHideBehindAnException(string userAgent) =>
+        CrawlerUserAgents.IsCrawler(userAgent).Should().BeTrue();
+
     [Test]
     public void ARequest_Should_BeJudgedByItsUserAgent()
     {
