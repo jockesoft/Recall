@@ -3,7 +3,7 @@
 
 @{
     var ep = Model.Episode;
-    ViewData["Title"] = ep?.Name ?? "Episode";
+    ViewData["Title"] = ep is null ? "Episode" : TitleSummary.EpisodePageTitle(Model.SeriesName, ep);
     ViewData["Description"] = !string.IsNullOrWhiteSpace(ep?.Overview)
         ? (ep.Overview.Length <= 300 ? ep.Overview : ep.Overview[..300].TrimEnd() + "…")
         : $"Details and ratings for {(ep?.Name ?? "this episode")}{(Model.SeriesName is not null ? $" from {Model.SeriesName}" : "")} on Recall.nu.";

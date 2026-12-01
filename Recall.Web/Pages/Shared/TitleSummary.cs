@@ -1,3 +1,4 @@
+using System.Globalization;
 using Recall.Web.Domain.TheTvDb;
 
 namespace Recall.Web.Pages.Shared;
@@ -34,8 +35,7 @@ public static class TitleSummary
     {
         var parts = new List<string>();
 
-        var year = movie.ReleaseDate?.Year.ToString() ?? movie.Year;
-        if (!string.IsNullOrWhiteSpace(year))
+        if (MovieYear(movie) is { } year)
             parts.Add(year);
 
         if (movie.RuntimeMinutes is > 0)
@@ -45,6 +45,47 @@ public static class TitleSummary
             parts.Add(studio);
 
         return parts.Count == 0 ? null : string.Join(Separator, parts);
+    }
+
+    /// <summary>The year of a movie's first release, else the one TheTVDB lists; null when neither is known.</summary>
+    private static string? MovieYear(MovieAggregate movie)
+    {
+        var year = movie.ReleaseDate?.Year.ToString(CultureInfo.InvariantCulture) ?? movie.Year?.Trim();
+        return string.IsNullOrEmpty(year) ? null : year;
+    }
+
+    /// <summary>
+    /// A movie's page title, before the site's name: "Heat (1995)". Just the
+    /// name without a year, or when the name already ends with it.
+    /// </summary>
+    public static string MoviePageTitle(MovieAggregate movie)
+    {
+        var name = movie.Name.Trim();
+        return MovieYear(movie) is { } year && !name.EndsWith($"({year})", StringComparison.Ordinal)
+            ? $"{name} ({year})"
+            : name;
+    }
+
+    /// <summary>
+    /// An episode's page title, before the site's name: "Silo S02E05:
+    /// Descent", or "Silo S02E05" for one without a title. A piece that is not
+    /// known (the series, the numbers) is left out, and so is TheTVDB's "TBA"
+    /// or "TBD" for a title nobody knows yet.
+    /// </summary>
+    public static string EpisodePageTitle(string? seriesName, Episode episode)
+    {
+        var code = episode is { SeasonNumber: { } season, Number: { } number }
+            ? string.Create(CultureInfo.InvariantCulture, $"S{season:D2}E{number:D2}")
+            : null;
+        var place = string.Join(' ', new[] { seriesName?.Trim(), code }.Where(part => !string.IsNullOrEmpty(part)));
+        var title = episode.Name?.Trim() ?? string.Empty;
+
+        if (title.Length == 0
+            || title.Equals("TBA", StringComparison.OrdinalIgnoreCase)
+            || title.Equals("TBD", StringComparison.OrdinalIgnoreCase))
+            return place.Length == 0 ? "Episode" : place;
+
+        return place.Length == 0 ? title : $"{place}: {title}";
     }
 
     /// <summary>A movie's length: "3 h 0 min", "2 h 50 min", "45 min".</summary>

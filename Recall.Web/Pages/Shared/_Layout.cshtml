@@ -16,9 +16,11 @@
     const string siteUrl = "https://recall.nu";
 
     var pageTitle = $"{ViewData["Title"]} - Recall.nu";
-    var pageDescription = ViewData["Description"] as string
-        ?? "Recall.nu is a free TV show tracker: follow the shows you watch, get notified "
+    // What Recall itself is, for the WebSite structured data on every page. A
+    // page's own description is its meta description; this one where it has none.
+    const string siteDescription = "Recall.nu is a free TV show tracker: follow the shows you watch, get notified "
         + "when new episodes air, and build a list of favorites.";
+    var pageDescription = ViewData["Description"] as string ?? siteDescription;
 
     // Default to noindex and let the public pages opt in via ViewData["Robots"]:
     // the landing page, Privacy, and the Series/Episodes/Movies Details pages
@@ -40,7 +42,7 @@
         ["@type"] = "WebSite",
         ["name"] = "Recall.nu",
         ["url"] = siteUrl + "/",
-        ["description"] = pageDescription
+        ["description"] = siteDescription
     });
 }
 
