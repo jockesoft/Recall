@@ -8,7 +8,7 @@
 }
 @{
     var movie = Model.Movie;
-    ViewData["Title"] = movie?.Name ?? "Movie Details";
+    ViewData["Title"] = movie is null ? "Movie Details" : TitleSummary.MoviePageTitle(movie);
     ViewData["Description"] = !string.IsNullOrWhiteSpace(movie?.Overview)
         ? Truncate(movie.Overview, 300)
         : $"Details and cast for {(movie?.Name ?? "this movie")} on Recall.nu.";
