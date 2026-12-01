@@ -5,7 +5,8 @@
     ViewData["Description"] = "Sign in to Recall.nu, a free TV show tracker. Track every series "
         + "you watch, get notified the moment a new episode airs, and build your list of "
         + "favorites — no password needed.";
-    ViewData["Robots"] = "index, follow";
+    // Not a page to find in a search; its links may be followed.
+    ViewData["Robots"] = "noindex";
 }
 
 <div class="tvdb-shell tvdb-shell--narrow">
@@ -58,7 +59,7 @@
             </form>
 
             <div class="tvdb-empty-state__actions">
-                <a asp-page="/Account/Login" asp-route-returnUrl="@Model.ReturnUrl">@(Model.CodeLockedOut ? "Request a new email" : "Use a different email")</a>
+                <a asp-page="/Account/Login" asp-route-returnUrl="@Model.ReturnUrl" rel="nofollow">@(Model.CodeLockedOut ? "Request a new email" : "Use a different email")</a>
             </div>
         </div>
     }

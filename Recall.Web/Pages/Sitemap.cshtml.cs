@@ -26,7 +26,6 @@ public sealed class SitemapModel(ISitemapService sitemapService, ILogger<Sitemap
         var urls = new List<XElement>
         {
             BuildUrl("/", changeFreq: "daily", priority: "1.0"),
-            BuildUrl("/Account/Login", changeFreq: "monthly", priority: "0.5"),
             BuildUrl("/Privacy", changeFreq: "yearly", priority: "0.3")
         };
 
