@@ -137,6 +137,21 @@ public sealed class SiteMetricsPipelineTests
         Counted().Should().Equal(new Dictionary<string, long> { [SiteMetricKeys.CrawlerView] = 2 });
     }
 
+    [TestCase("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))")]
+    [TestCase("TokenFoundryBot/1.0 (TFBot@service.alibaba.com)")]
+    [TestCase(null)]
+    public async Task AnUnlistedCrawler_OrARequestWithoutAUserAgent_Should_BeNoVisitor_OnTheSignInPageEither(string? userAgent)
+    {
+        using var crawler = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        if (userAgent is not null)
+            crawler.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent).Should().BeTrue();
+
+        await crawler.GetAsync($"/Series/Details/{RecallWebApplicationFactory.KnownSeriesId}");
+        await crawler.GetAsync("/Account/Login");
+
+        Counted().Should().Equal(new Dictionary<string, long> { [SiteMetricKeys.CrawlerView] = 2 });
+    }
+
     [Test]
     public async Task NothingAboutTheVisitor_Should_ReachTheTable()
     {

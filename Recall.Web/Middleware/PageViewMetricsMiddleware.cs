@@ -33,7 +33,7 @@ public sealed class PageViewMetricsMiddleware(RequestDelegate next, ISiteMetrics
             return;
         }
 
-        if (CrawlerUserAgents.IsCrawler(context.Request.Headers.UserAgent))
+        if (CrawlerUserAgents.IsCrawler(context.Request))
         {
             metrics.Increment(SiteMetricKeys.CrawlerView);
             return;
