@@ -16,7 +16,7 @@
         <div class="tvdb-empty-state__actions">
             @if (hasAction)
             {
-                <a asp-page="@Model.ActionPage" asp-route-id="@Model.ActionRouteId" class="btn btn-primary">@Model.ActionText</a>
+                <a asp-page="@Model.ActionPage" asp-route-id="@Model.ActionRouteId" rel="@(Model.ActionPage == "/Account/Login" ? "nofollow" : null)" class="btn btn-primary">@Model.ActionText</a>
             }
             @if (hasSecondary)
             {

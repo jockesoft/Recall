@@ -21,8 +21,10 @@
         + "when new episodes air, and build a list of favorites.";
 
     // Default to noindex and let the public pages opt in via ViewData["Robots"]:
-    // the landing page, Login, Privacy, and the Series/Episodes/Movies Details
-    // pages (which are open to anonymous visitors and listed in the sitemap).
+    // the landing page, Privacy, and the Series/Episodes/Movies Details pages
+    // (which are open to anonymous visitors and listed in the sitemap). The
+    // sign-in page says "noindex", and links to it are rel="nofollow"; robots.txt
+    // does not block it, or a search engine could not read that.
     // Everything else requires sign-in, so a crawler would only be redirected to
     // /Account/Login — and a new signed-in page is safe without anyone having to
     // remember to lock it down.
@@ -186,7 +188,7 @@
                     else
                     {
                         <li class="nav-item">
-                            <a class="nav-link" asp-page="/Account/Login" aria-current="@CurrentIf("/Account/Login")">Sign in</a>
+                            <a class="nav-link" asp-page="/Account/Login" rel="nofollow" aria-current="@CurrentIf("/Account/Login")">Sign in</a>
                         </li>
                     }
                 </ul>

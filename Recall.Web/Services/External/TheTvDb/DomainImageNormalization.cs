@@ -15,7 +15,8 @@ namespace Recall.Web.Services.External.TheTvDb;
 /// forever, and would otherwise keep serving broken relative image paths
 /// indefinitely. Re-applying <see cref="ArtworkUrl.Normalize"/> here is a cheap,
 /// idempotent no-op for anything already absolute, so it's safe to run on every
-/// read.
+/// read. A credit's link to its person (<see cref="PersonUrl"/>) is healed the
+/// same way: a movie row cached before 2026-12 holds bare slugs.
 /// </summary>
 public static class DomainImageNormalization
 {
@@ -82,7 +83,7 @@ public static class DomainImageNormalization
         PeopleType = character.PeopleType,
         Type = character.Type,
         Sort = character.Sort,
-        Url = character.Url,
+        Url = PersonUrl.Normalize(character.Url),
         EpisodeId = character.EpisodeId,
         Episode = character.Episode,
         MovieId = character.MovieId,

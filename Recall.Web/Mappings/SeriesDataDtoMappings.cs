@@ -219,7 +219,7 @@ public static class SeriesDataDtoMappings
                 SeriesId = c.SeriesId,
                 Sort = c.Sort,
                 Type = c.Type,
-                Url = c.Url
+                Url = PersonUrl.Normalize(c.Url)
             })
             .OrderBy(c => c.Id)
             .ThenBy(c => c.IsFeatured)
@@ -241,7 +241,7 @@ public static class SeriesDataDtoMappings
             PeopleType = dto.PeopleType,
             Type = dto.Type,
             Sort = dto.Sort,
-            Url = dto.Url,
+            Url = PersonUrl.Normalize(dto.Url),
 
             Aliases = dto.Aliases?
                 .Select(a => new CharacterAlias
