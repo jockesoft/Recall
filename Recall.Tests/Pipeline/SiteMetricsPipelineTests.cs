@@ -182,6 +182,9 @@ public sealed class SiteMetricsPipelineTests
         var html = await visitor.GetStringAsync("/Privacy");
 
         html.Should().Contain("Recall counts daily page visits and sign-ins as anonymous totals, with no cookies and nothing about who visited.");
+        WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, @"\s+", " "))
+            .Should().Contain("sends one anonymous \"page shown\" signal back to Recall once it has loaded and is on screen")
+            .And.Contain("uses no cookie, and nothing about who you are or what you looked at is stored with it");
         html.Should().Contain("The anonymous daily totals of visits and sign-ins: deleted 400 days after the day they count.");
         html.Should().Contain("<code>Recall.Pending</code>").And.Contain("after 15 minutes", "the action cookie is listed with the others");
     }
