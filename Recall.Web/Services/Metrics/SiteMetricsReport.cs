@@ -60,9 +60,9 @@ public sealed record SiteMetricsReport(
         var groups = new List<SiteMetricsTotalGroup>
         {
             new("Page views by visitors", SiteMetricKeys.Pages
-                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.PageView(page, signedIn: false))).ToList()),
+                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.ServedView(page, signedIn: false))).ToList()),
             new("Page views by signed-in users", SiteMetricKeys.Pages
-                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.PageView(page, signedIn: true))).ToList()),
+                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.ServedView(page, signedIn: true))).ToList()),
             new("Crawlers", [KeyRow("Page views by known crawlers", SiteMetricKeys.CrawlerView)]),
             new("Signing in",
             [
@@ -169,21 +169,21 @@ public sealed record SiteMetricsReport(
 
     private static SiteMetricsDay Day(DateOnly date, IReadOnlyDictionary<string, long> keys) => new(
         date,
-        Visitors: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.PageView(page, signedIn: false))),
-        SignedInViews: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.PageView(page, signedIn: true))),
+        Visitors: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.ServedView(page, signedIn: false))),
+        SignedInViews: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.ServedView(page, signedIn: true))),
         Crawlers: keys.GetValueOrDefault(SiteMetricKeys.CrawlerView),
         DetailsViews: DetailsViews(keys),
         ActionClicks: ActionClicks(keys),
-        SignInPage: keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Login, signedIn: false)),
+        SignInPage: keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Login, signedIn: false)),
         LinksSent: keys.GetValueOrDefault(SiteMetricKeys.LinkSent),
         SignIns: SignIns(keys),
         NewAccounts: keys.GetValueOrDefault(SiteMetricKeys.NewAccount),
         ActionsDone: Prefixed(keys, ActionCompletedPrefix));
 
     private static long DetailsViews(IReadOnlyDictionary<string, long> keys) =>
-        keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Series, signedIn: false))
-        + keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Movie, signedIn: false))
-        + keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Episode, signedIn: false));
+        keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Series, signedIn: false))
+        + keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Movie, signedIn: false))
+        + keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Episode, signedIn: false));
 
     private static long ActionClicks(IReadOnlyDictionary<string, long> keys) => Prefixed(keys, ActionClickedPrefix);
 

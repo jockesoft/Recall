@@ -64,9 +64,26 @@ public static class SiteMetricKeys
     /// <summary>"action.completed.add-series": the pending action was done after the visitor signed in.</summary>
     public static string ActionCompleted(PendingActionKind kind) => "action.completed." + PendingAction.Slug(kind);
 
-    /// <summary>"view.series.anon", "view.login.user".</summary>
-    public static string PageView(SitePage page, bool signedIn) =>
+    /// <summary>
+    /// "view.series.anon", "view.login.user": a page the server sent to a
+    /// browser that did not name itself a crawler (<see cref="Middleware.PageViewMetricsMiddleware"/>).
+    /// A scraper with an ordinary browser's user agent is counted here too; see
+    /// <see cref="ConfirmedView"/>. The key kept the name it had before views were
+    /// confirmed, so the served counts go back to the first day of the metrics.
+    /// </summary>
+    public static string ServedView(SitePage page, bool signedIn) =>
         $"view.{Slug(page)}.{(signedIn ? "user" : "anon")}";
+
+    /// <summary>
+    /// "confirmed.series.anon": a visitor's view that the browser confirmed by
+    /// sending back the page's signed token once the page had loaded and was
+    /// shown (<see cref="PageViewTokens"/>). Only visitors' views are confirmed:
+    /// a signed-in view needs an account, which no scraper has.
+    /// </summary>
+    public static string ConfirmedView(SitePage page) => $"confirmed.{Slug(page)}.anon";
+
+    /// <summary>The prefix every <see cref="ConfirmedView"/> key starts with.</summary>
+    public const string ConfirmedViewPrefix = "confirmed.";
 
     /// <summary>The page types a view is counted under, in the order the admin page lists them.</summary>
     public static IReadOnlyList<SitePage> Pages { get; } = Enum.GetValues<SitePage>();
@@ -93,8 +110,9 @@ public static class SiteMetricKeys
 
         foreach (var page in Pages)
         {
-            keys.Add(PageView(page, signedIn: false));
-            keys.Add(PageView(page, signedIn: true));
+            keys.Add(ServedView(page, signedIn: false));
+            keys.Add(ServedView(page, signedIn: true));
+            keys.Add(ConfirmedView(page));
         }
 
         return keys;
@@ -103,7 +121,7 @@ public static class SiteMetricKeys
     private static string Slug(SitePage page) => page.ToString().ToLowerInvariant();
 }
 
-/// <summary>What kind of page a view was of, for <see cref="SiteMetricKeys.PageView"/>.</summary>
+/// <summary>What kind of page a view was of, for <see cref="SiteMetricKeys.ServedView"/> and <see cref="SiteMetricKeys.ConfirmedView"/>.</summary>
 public enum SitePage
 {
     Landing,
