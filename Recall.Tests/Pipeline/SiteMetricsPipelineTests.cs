@@ -351,6 +351,30 @@ public sealed class SiteMetricsPipelineTests
     }
 
     [Test]
+    public async Task TheMetricsPage_Should_Say_ConfirmedCountingStartsOnTheDeployDate_BeforeAnyIsCounted()
+    {
+        using var admin = Client(role: nameof(UserRole.Admin));
+
+        var html = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(await admin.GetStringAsync("/Admin/Metrics"), @"\s+", " "));
+
+        html.Should().Contain("Confirmed counting starts on the day it is deployed; no confirmed view has been counted yet.");
+    }
+
+    [Test]
+    public async Task TheMetricsPage_Should_TakeTheStartOfConfirming_FromViewsNotFlushedYet()
+    {
+        using var visitor = Client();
+        var (token, _) = ViewTokenIn(await visitor.GetStringAsync("/"))!.Value;
+        await ConfirmAsync(visitor, token);
+
+        using var admin = Client(role: nameof(UserRole.Admin));
+        var html = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(await admin.GetStringAsync("/Admin/Metrics"), @"\s+", " "));
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        html.Should().Contain($"Confirmed counting started on {Recall.Web.Infrastructure.Display.DisplayDate.Format(today, today)}");
+    }
+
+    [Test]
     public async Task TheMetricsPage_Should_ShowTheTotals_AndTheFunnel_ToAnAdmin()
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -358,8 +382,11 @@ public sealed class SiteMetricsPipelineTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.SiteMetrics.AddRange(
-                new SiteMetricDailyEntity { Date = today, Key = "view.series.anon", Count = 1200 },
-                new SiteMetricDailyEntity { Date = today.AddDays(-10), Key = "view.series.anon", Count = 800 },
+                new SiteMetricDailyEntity { Date = today, Key = "confirmed.series.anon", Count = 1200 },
+                new SiteMetricDailyEntity { Date = today.AddDays(-10), Key = "confirmed.series.anon", Count = 800 },
+                new SiteMetricDailyEntity { Date = today.AddDays(-12), Key = "confirmed.movie.anon", Count = 1 },
+                new SiteMetricDailyEntity { Date = today, Key = "view.series.anon", Count = 4567 },
+                new SiteMetricDailyEntity { Date = today.AddDays(-20), Key = "view.series.anon", Count = 3210 },
                 new SiteMetricDailyEntity { Date = today, Key = "signin.page.direct", Count = 30 },
                 new SiteMetricDailyEntity { Date = today, Key = "signin.link-sent.direct", Count = 12 },
                 new SiteMetricDailyEntity { Date = today, Key = "signin.signed-in.direct", Count = 6 },
@@ -375,7 +402,17 @@ public sealed class SiteMetricsPipelineTests
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         html.Should().Contain("Sign-up funnel");
-        html.Should().Contain("1,200").And.Contain("2,000", "the 30-day total of visitors' series views");
+        html.Should().Contain("1,200").And.Contain("2,000", "the 30-day total of visitors' confirmed series views");
+        var collapsed = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, @"\s+", " "));
+        collapsed.Should().Contain("<th scope=\"row\">Visitors' views of Series, Movie and Episode pages, confirmed by the browser</th> <td class=\"text-end tvdb-mono\">1,200</td>",
+            "the action path starts from confirmed Details views, not the 4,567 served");
+        collapsed.Should().Contain("<td class=\"text-end tvdb-mono\">1,200</td> <td class=\"text-end tvdb-mono\">4,567</td>",
+            "today's row: confirmed visitor views, then the served ones");
+        collapsed.Should().Contain("<th scope=\"col\" class=\"text-end\">Visitor views, served</th>")
+            .And.Contain("<th scope=\"col\" class=\"text-end\">Details views, served</th>");
+        collapsed.Should().Contain($"Confirmed counting started on {Recall.Web.Infrastructure.Display.DisplayDate.Format(today.AddDays(-12), today)}, the day it was deployed; days before it show a dash.");
+        collapsed.Should().Contain("<td class=\"text-end tvdb-mono\">–</td> <td class=\"text-end tvdb-mono\">3,210</td>",
+            "a day before confirming began shows a dash beside its served views");
         html.Should().Contain("Action path").And.Contain("Direct path");
         html.Should().Contain(">40%<", "12 emails of 30 direct sign-in page views");
         html.Should().Contain(">50%<", "6 sign-ins of 12 emails, and 3 new accounts of 6 sign-ins");

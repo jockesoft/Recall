@@ -40,4 +40,12 @@ public sealed class SiteMetricRepository(AppDbContext dbContext) : ISiteMetricRe
             .Select(x => new SiteMetricCount(x.Date, x.Key, x.Count))
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<DateOnly?> GetFirstDateAsync(string keyPrefix, CancellationToken cancellationToken = default)
+    {
+        return await dbContext.SiteMetrics
+            .AsNoTracking()
+            .Where(x => x.Key.StartsWith(keyPrefix))
+            .MinAsync(x => (DateOnly?)x.Date, cancellationToken);
+    }
 }
