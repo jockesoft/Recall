@@ -258,6 +258,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SiteMetricsBuffer>();
         services.AddSingleton<ISiteMetrics>(sp => sp.GetRequiredService<SiteMetricsBuffer>());
+        services.AddSingleton<PageViewTokens>();
         services.AddScoped<ISiteMetricRepository, SiteMetricRepository>();
         services.AddSingleton<SiteMetricsFlusher>();
         services.AddHostedService(sp => sp.GetRequiredService<SiteMetricsFlusher>());

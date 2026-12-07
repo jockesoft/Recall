@@ -30,7 +30,10 @@ using Recall.UiReview;
 // A failed check fails the run. --only toast-checks runs just those. Then it
 // checks Profile's push section the same way (RunPushChecksAsync,
 // push-checks.json): the browser is asked for permission only after "Turn on"
-// is pressed. --only push-checks runs just those.
+// is pressed. --only push-checks runs just those. Then it checks that a
+// visitor's page view is confirmed by the browser (RunViewChecksAsync,
+// view-checks.json): one beacon once the page is shown, a 204, no cookie, and
+// none from a signed-in page. --only view-checks runs just those.
 
 var options = Options.Parse(args);
 
@@ -720,6 +723,7 @@ Viewport[] viewports =
 
 const string ToastChecksName = "toast-checks";
 const string PushChecksName = "push-checks";
+const string ViewChecksName = "view-checks";
 
 if (options.Only is { } only)
     shots = shots.Where(s => s.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -808,6 +812,20 @@ if (options.Only is null || PushChecksName.Contains(options.Only, StringComparis
     Console.WriteLine($"{pushChecks.Count(c => c.Passed)} of {pushChecks.Count} push checks passed");
 }
 
+// The browser's confirmation of a visitor's page view. Part of a full run, or asked for by name.
+var viewChecks = new List<ToastCheck>();
+if (options.Only is null || ViewChecksName.Contains(options.Only, StringComparison.OrdinalIgnoreCase))
+{
+    viewChecks = await RunViewChecksAsync();
+    foreach (var check in viewChecks)
+        Console.WriteLine($"{ViewChecksName}: {(check.Passed ? "ok    " : "FAILED")} {check.Name}: {check.Detail}");
+
+    await File.WriteAllTextAsync(
+        Path.Combine(options.OutputDirectory, "view-checks.json"),
+        JsonSerializer.Serialize(viewChecks, new JsonSerializerOptions { WriteIndented = true }));
+    Console.WriteLine($"{viewChecks.Count(c => c.Passed)} of {viewChecks.Count} view checks passed");
+}
+
 var listProblems = results.Sum(r => r.CollapsedListProblems.Count);
 Console.WriteLine(listProblems == 0
     ? "collapsed lists: ok on every shot"
@@ -825,7 +843,109 @@ Console.WriteLine(contrastProblems == 0
     : $"hero contrast: FAILED, {contrastProblems} text(s) below the minimum on {results.Count(r => r.HeroContrastProblems.Count > 0)} shot(s) (HeroContrastProblems in report.json)");
 
 return results.Any(r => r.Error is not null) || listProblems > 0 || cornerProblems > 0 || contrastProblems > 0
-       || toastChecks.Any(c => !c.Passed) || pushChecks.Any(c => !c.Passed) ? 1 : 0;
+       || toastChecks.Any(c => !c.Passed) || pushChecks.Any(c => !c.Passed) || viewChecks.Any(c => !c.Passed) ? 1 : 0;
+
+// A visitor's page view confirmed by the browser (js/tvdb-view.js posting the
+// page's token to /Metrics/Shown with sendBeacon). The contexts send Chromium's
+// user agent without "Headless", which the app would take for a crawler's and
+// give no token. Only the anonymous instance's metrics change, by a count.
+async Task<List<ToastCheck>> RunViewChecksAsync()
+{
+    var checks = new List<ToastCheck>();
+
+    async Task CheckAsync(string name, string? initScript, Func<IBrowserContext, IPage, List<IRequest>, List<string>, Task<string>> body)
+    {
+        await using var context = await browser.NewContextAsync(new()
+        {
+            ViewportSize = new() { Width = 1280, Height = 800 }, Locale = "en-US", UserAgent = chromiumUserAgent
+        });
+        if (initScript is not null)
+            await context.AddInitScriptAsync(initScript);
+
+        var page = await context.NewPageAsync();
+        var beacons = new List<IRequest>();
+        var consoleErrors = new List<string>();
+        page.Request += (_, request) =>
+        {
+            if (request.Url.Contains("/Metrics/Shown", StringComparison.OrdinalIgnoreCase))
+                beacons.Add(request);
+        };
+        page.Console += (_, message) =>
+        {
+            if (message.Type == "error") consoleErrors.Add(message.Text);
+        };
+
+        try
+        {
+            checks.Add(new ToastCheck(name, true, await body(context, page, beacons, consoleErrors)));
+        }
+        catch (Exception ex)
+        {
+            checks.Add(new ToastCheck(name, false, ex.Message.Split('\n')[0]));
+        }
+    }
+
+    await CheckAsync("a visitor's page sends one beacon once shown, answered 204 with no cookie", null, async (context, page, beacons, consoleErrors) =>
+    {
+        var beacon = page.WaitForRequestAsync(r => r.Url.Contains("/Metrics/Shown", StringComparison.OrdinalIgnoreCase), new() { Timeout = 10000 });
+        await page.GotoAsync(options.BaseUrl(Site.Anonymous) + "/");
+        var request = await beacon;
+
+        if (request.Method != "POST")
+            throw new InvalidOperationException($"the beacon was a {request.Method}");
+        if (request.PostData is not { } body || !body.StartsWith("token=", StringComparison.Ordinal))
+            throw new InvalidOperationException($"the beacon's body was \"{request.PostData}\"");
+
+        var response = await request.ResponseAsync() ?? throw new InvalidOperationException("the beacon had no answer");
+        if (response.Status != 204)
+            throw new InvalidOperationException($"the beacon was answered {response.Status}");
+        if (response.Headers.ContainsKey("set-cookie"))
+            throw new InvalidOperationException("the answer set a cookie");
+
+        await page.WaitForTimeoutAsync(1500);
+        if (beacons.Count != 1)
+            throw new InvalidOperationException($"{beacons.Count} beacons for one view");
+        if ((await context.CookiesAsync()).Count is var cookies and > 0)
+            throw new InvalidOperationException($"the landing page and its beacon left {cookies} cookie(s)");
+        if (consoleErrors.Count > 0)
+            throw new InvalidOperationException($"console error: {consoleErrors[0]}");
+
+        return "one POST with the token, 204, no cookie in the browser, no console error";
+    });
+
+    // Headless Chromium is always "visible": the init script plays a tab opened in the background.
+    const string HiddenTab =
+        """
+        window.__visibility = 'hidden';
+        Object.defineProperty(Document.prototype, 'visibilityState', { get: () => window.__visibility, configurable: true });
+        """;
+
+    await CheckAsync("a page opened in the background waits until it is shown", HiddenTab, async (_, page, beacons, _) =>
+    {
+        await page.GotoAsync(options.BaseUrl(Site.Anonymous) + "/Privacy");
+        await page.WaitForTimeoutAsync(2000);
+        if (beacons.Count != 0)
+            throw new InvalidOperationException("sent while the page was hidden");
+
+        var beacon = page.WaitForRequestAsync(r => r.Url.Contains("/Metrics/Shown", StringComparison.OrdinalIgnoreCase), new() { Timeout = 5000 });
+        await page.EvaluateAsync("() => { window.__visibility = 'visible'; document.dispatchEvent(new Event('visibilitychange')); }");
+        await beacon;
+
+        return "nothing for 2 s while hidden; one beacon when shown";
+    });
+
+    await CheckAsync("a signed-in page sends no beacon", null, async (_, page, beacons, _) =>
+    {
+        await page.GotoAsync(options.BaseUrl(Site.SignedIn) + "/Dashboard");
+        await page.WaitForTimeoutAsync(2000);
+        if (beacons.Count != 0 || await page.Locator("script[data-view-token]").CountAsync() != 0)
+            throw new InvalidOperationException("a signed-in page carried a view token");
+
+        return "no token and no beacon";
+    });
+
+    return checks;
+}
 
 // Profile's push section on the signed-in instance. The browser's permission
 // prompt is played by an init script that counts the calls, so the check sees

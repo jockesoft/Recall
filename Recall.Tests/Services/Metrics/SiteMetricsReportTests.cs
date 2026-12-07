@@ -26,15 +26,17 @@ public sealed class SiteMetricsReportTests
         report.Days[^1].Date.Should().Be(Today.AddDays(-29));
 
         var today = report.Days[0];
-        today.Visitors.Should().Be(17, "series, movie and sign-in views by visitors; crawlers are not visitors");
+        today.ServedVisitors.Should().Be(17, "series, movie and sign-in views by visitors; crawlers are not visitors");
+        today.Visitors.Should().BeNull("no view has been confirmed yet");
         today.SignedInViews.Should().Be(7);
         today.Crawlers.Should().Be(50);
-        today.DetailsViews.Should().Be(14);
+        today.ServedDetailsViews.Should().Be(14);
+        today.DetailsViews.Should().BeNull();
         today.SignInPage.Should().Be(3);
         today.LinksSent.Should().Be(2);
         today.SignIns.Should().Be(2, "by the link and by the code");
         today.NewAccounts.Should().Be(1);
-        report.Days[3].Visitors.Should().Be(9);
+        report.Days[3].ServedVisitors.Should().Be(9);
     }
 
     [Test]
@@ -52,11 +54,12 @@ public sealed class SiteMetricsReportTests
     }
 
     [Test]
-    public void Build_Should_GiveTheActionPath_FromDetailsViewsToActionsDone()
+    public void Build_Should_GiveTheActionPath_FromConfirmedDetailsViewsToActionsDone()
     {
         var report = SiteMetricsReport.Build(
         [
-            C(0, "view.series.anon", 600), C(10, "view.episode.anon", 400),
+            C(0, "confirmed.series.anon", 600), C(10, "confirmed.episode.anon", 400),
+            C(0, "view.series.anon", 5000), C(10, "view.episode.anon", 4000),   // served: not the funnel's first step
             C(0, "view.series.user", 999),               // signed in: not part of the funnel
             C(0, "action.clicked.add-series", 40), C(10, "action.clicked.like-movie", 10),
             C(0, "signin.page.with-action", 25),
@@ -64,8 +67,9 @@ public sealed class SiteMetricsReportTests
             C(0, "signin.signed-in.with-action", 15),
             C(0, "signin.action-done", 9),
             C(0, "signin.page.direct", 500), C(0, "signin.link-sent.direct", 100)   // the other path
-        ], Today);
+        ], Today, confirmedSince: Today.AddDays(-20));
 
+        report.ActionFunnel[0].Label.Should().Contain("confirmed by the browser");
         report.ActionFunnel.Select(s => s.Last30).Should().Equal(1000, 50, 25, 20, 15, 9);
         report.ActionFunnel.Select(s => s.Last7).Should().Equal(600, 40, 25, 20, 15, 9);
 
@@ -141,7 +145,51 @@ public sealed class SiteMetricsReportTests
         var report = SiteMetricsReport.Build([C(1, "view.discover.user", 4), C(2, "view.discover.anon", 1)], Today);
 
         report.Groups.Single(g => g.Heading == "Page views by signed-in users").Rows.Single(r => r.Label == "Discover").Last7.Should().Be(4);
-        report.Groups.Single(g => g.Heading == "Page views by visitors").Rows.Single(r => r.Label == "Discover").Last7.Should().Be(1);
-        report.Groups.Single(g => g.Heading == "Page views by visitors").Rows.Should().HaveCount(SiteMetricKeys.Pages.Count);
+        report.Groups.Single(g => g.Heading == "Page views by visitors, served").Rows.Single(r => r.Label == "Discover").Last7.Should().Be(1);
+        report.Groups.Single(g => g.Heading == "Page views by visitors, served").Rows.Should().HaveCount(SiteMetricKeys.Pages.Count);
+    }
+
+    [Test]
+    public void Build_Should_TotalConfirmedViews_ByPageType_ApartFromServedOnes()
+    {
+        var report = SiteMetricsReport.Build([C(1, "confirmed.movie.anon", 3), C(1, "view.movie.anon", 40)], Today, Today.AddDays(-1));
+
+        var confirmed = report.Groups.Single(g => g.Heading == "Page views by visitors, confirmed by the browser");
+        confirmed.Rows.Should().HaveCount(SiteMetricKeys.Pages.Count);
+        confirmed.Rows.Single(r => r.Label == "Movie pages").Last7.Should().Be(3);
+        report.Groups.Single(g => g.Heading == "Page views by visitors, served").Rows.Single(r => r.Label == "Movie pages").Last7.Should().Be(40);
+    }
+
+    [Test]
+    public void TheDays_Should_UseConfirmedVisitorAndDetailsViews_WithTheServedOnesBeside()
+    {
+        var report = SiteMetricsReport.Build(
+        [
+            C(0, "confirmed.series.anon", 20), C(0, "confirmed.episode.anon", 5), C(0, "confirmed.landing.anon", 10),
+            C(0, "view.series.anon", 480), C(0, "view.episode.anon", 30), C(0, "view.landing.anon", 15),
+            C(0, "view.search.user", 7)
+        ], Today, confirmedSince: Today);
+
+        var today = report.Days[0];
+        today.Visitors.Should().Be(35);
+        today.ServedVisitors.Should().Be(525);
+        today.DetailsViews.Should().Be(25, "confirmed Series, Movie and Episode views");
+        today.ServedDetailsViews.Should().Be(510);
+        today.SignedInViews.Should().Be(7, "signed-in views are not confirmed, only served");
+    }
+
+    [Test]
+    public void ADayBeforeConfirmingBegan_Should_HaveNoConfirmedFigures_NotZero()
+    {
+        var report = SiteMetricsReport.Build(
+            [C(0, "confirmed.series.anon", 2), C(0, "view.series.anon", 8), C(3, "view.series.anon", 9)],
+            Today, confirmedSince: Today.AddDays(-1));
+
+        report.ConfirmedSince.Should().Be(Today.AddDays(-1));
+        report.Days[0].Visitors.Should().Be(2);
+        report.Days[1].Visitors.Should().Be(0, "confirming had begun; nobody was confirmed that day");
+        report.Days[3].Visitors.Should().BeNull();
+        report.Days[3].DetailsViews.Should().BeNull();
+        report.Days[3].ServedVisitors.Should().Be(9, "served views go back to the start of the metrics");
     }
 }

@@ -5,9 +5,14 @@ namespace Recall.Web.Services.Metrics;
 /// <see cref="Build"/>: the two paths of the sign-up funnel with their
 /// conversion rates, the last 30 days one by one, the 7- and 30-day totals
 /// of every key, and each signed-out action's presses and completions.
+/// Visitors' views are the ones the browser confirmed
+/// (<see cref="SiteMetricKeys.ConfirmedView"/>) from <see cref="ConfirmedSince"/>
+/// on, with the views the server sent (<see cref="SiteMetricKeys.ServedView"/>)
+/// beside them.
 /// </summary>
 public sealed record SiteMetricsReport(
     DateOnly Today,
+    DateOnly? ConfirmedSince,
     IReadOnlyList<SiteMetricsDay> Days,
     IReadOnlyList<SiteMetricsTotalGroup> Groups,
     IReadOnlyList<SiteFunnelStep> ActionFunnel,
@@ -26,7 +31,12 @@ public sealed record SiteMetricsReport(
     /// <summary>A key's prefix for "a pending action was done after sign-in", by kind.</summary>
     public const string ActionCompletedPrefix = "action.completed.";
 
-    public static SiteMetricsReport Build(IEnumerable<SiteMetricCount> counts, DateOnly today)
+    /// <param name="confirmedSince">
+    /// The first day a confirmed view was counted (the day confirming was
+    /// deployed), or null when none has been: a day before it has no
+    /// confirmed figures, not zero.
+    /// </param>
+    public static SiteMetricsReport Build(IEnumerable<SiteMetricCount> counts, DateOnly today, DateOnly? confirmedSince = null)
     {
         var first = today.AddDays(-(LongWindow - 1));
         var byDay = new Dictionary<DateOnly, Dictionary<string, long>>();
@@ -44,7 +54,7 @@ public sealed record SiteMetricsReport(
 
         var days = Enumerable.Range(0, LongWindow)
             .Select(offset => today.AddDays(-offset))
-            .Select(date => Day(date, byDay.GetValueOrDefault(date) ?? Empty))
+            .Select(date => Day(date, byDay.GetValueOrDefault(date) ?? Empty, confirmedSince))
             .ToList();
 
         long Total(int window, Func<IReadOnlyDictionary<string, long>, long> select) =>
@@ -59,10 +69,12 @@ public sealed record SiteMetricsReport(
 
         var groups = new List<SiteMetricsTotalGroup>
         {
-            new("Page views by visitors", SiteMetricKeys.Pages
-                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.PageView(page, signedIn: false))).ToList()),
+            new("Page views by visitors, confirmed by the browser", SiteMetricKeys.Pages
+                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.ConfirmedView(page))).ToList()),
+            new("Page views by visitors, served", SiteMetricKeys.Pages
+                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.ServedView(page, signedIn: false))).ToList()),
             new("Page views by signed-in users", SiteMetricKeys.Pages
-                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.PageView(page, signedIn: true))).ToList()),
+                .Select(page => KeyRow(PageLabel(page), SiteMetricKeys.ServedView(page, signedIn: true))).ToList()),
             new("Crawlers", [KeyRow("Page views by known crawlers", SiteMetricKeys.CrawlerView)]),
             new("Signing in",
             [
@@ -90,7 +102,7 @@ public sealed record SiteMetricsReport(
 
         var actionFunnel = Funnel(Total,
         [
-            ("Visitors' views of Series, Movie and Episode pages", DetailsViews),
+            ("Visitors' views of Series, Movie and Episode pages, confirmed by the browser", ConfirmedDetailsViews),
             ("Actions pressed", ActionClicks),
             ("Sign-in page saying what the press will do", keys => Key(keys, SiteMetricKeys.SignInPageWithAction)),
             ("Sign-in emails sent", keys => Key(keys, SiteMetricKeys.LinkSentWithAction)),
@@ -115,7 +127,7 @@ public sealed record SiteMetricsReport(
                 Total(LongWindow, keys => Key(keys, ActionCompletedPrefix + kind))))
             .ToList();
 
-        return new SiteMetricsReport(today, days, groups, actionFunnel, directFunnel, actions);
+        return new SiteMetricsReport(today, confirmedSince, days, groups, actionFunnel, directFunnel, actions);
     }
 
     /// <summary>
@@ -167,23 +179,34 @@ public sealed record SiteMetricsReport(
 
     private static readonly IReadOnlyDictionary<string, long> Empty = new Dictionary<string, long>();
 
-    private static SiteMetricsDay Day(DateOnly date, IReadOnlyDictionary<string, long> keys) => new(
-        date,
-        Visitors: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.PageView(page, signedIn: false))),
-        SignedInViews: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.PageView(page, signedIn: true))),
-        Crawlers: keys.GetValueOrDefault(SiteMetricKeys.CrawlerView),
-        DetailsViews: DetailsViews(keys),
-        ActionClicks: ActionClicks(keys),
-        SignInPage: keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Login, signedIn: false)),
-        LinksSent: keys.GetValueOrDefault(SiteMetricKeys.LinkSent),
-        SignIns: SignIns(keys),
-        NewAccounts: keys.GetValueOrDefault(SiteMetricKeys.NewAccount),
-        ActionsDone: Prefixed(keys, ActionCompletedPrefix));
+    private static SiteMetricsDay Day(DateOnly date, IReadOnlyDictionary<string, long> keys, DateOnly? confirmedSince)
+    {
+        var confirmed = confirmedSince is { } since && date >= since;
+        return new SiteMetricsDay(
+            date,
+            Visitors: confirmed ? SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.ConfirmedView(page))) : null,
+            ServedVisitors: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.ServedView(page, signedIn: false))),
+            SignedInViews: SiteMetricKeys.Pages.Sum(page => keys.GetValueOrDefault(SiteMetricKeys.ServedView(page, signedIn: true))),
+            Crawlers: keys.GetValueOrDefault(SiteMetricKeys.CrawlerView),
+            DetailsViews: confirmed ? ConfirmedDetailsViews(keys) : null,
+            ServedDetailsViews: ServedDetailsViews(keys),
+            ActionClicks: ActionClicks(keys),
+            SignInPage: keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Login, signedIn: false)),
+            LinksSent: keys.GetValueOrDefault(SiteMetricKeys.LinkSent),
+            SignIns: SignIns(keys),
+            NewAccounts: keys.GetValueOrDefault(SiteMetricKeys.NewAccount),
+            ActionsDone: Prefixed(keys, ActionCompletedPrefix));
+    }
 
-    private static long DetailsViews(IReadOnlyDictionary<string, long> keys) =>
-        keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Series, signedIn: false))
-        + keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Movie, signedIn: false))
-        + keys.GetValueOrDefault(SiteMetricKeys.PageView(SitePage.Episode, signedIn: false));
+    private static long ConfirmedDetailsViews(IReadOnlyDictionary<string, long> keys) =>
+        keys.GetValueOrDefault(SiteMetricKeys.ConfirmedView(SitePage.Series))
+        + keys.GetValueOrDefault(SiteMetricKeys.ConfirmedView(SitePage.Movie))
+        + keys.GetValueOrDefault(SiteMetricKeys.ConfirmedView(SitePage.Episode));
+
+    private static long ServedDetailsViews(IReadOnlyDictionary<string, long> keys) =>
+        keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Series, signedIn: false))
+        + keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Movie, signedIn: false))
+        + keys.GetValueOrDefault(SiteMetricKeys.ServedView(SitePage.Episode, signedIn: false));
 
     private static long ActionClicks(IReadOnlyDictionary<string, long> keys) => Prefixed(keys, ActionClickedPrefix);
 
@@ -210,13 +233,21 @@ public sealed record SiteMetricsReport(
     }
 }
 
-/// <summary>One day of the table: views, then each step of signing up.</summary>
+/// <summary>
+/// One day of the table: views, then each step of signing up.
+/// <see cref="Visitors"/> and <see cref="DetailsViews"/> are the views the
+/// browser confirmed, null on a day before confirming began; the served ones
+/// (sent by the server to a browser that did not name itself a crawler) are
+/// beside them. Details views are visitors' views of Series, Movie and Episode pages.
+/// </summary>
 public sealed record SiteMetricsDay(
     DateOnly Date,
-    long Visitors,
+    long? Visitors,
+    long ServedVisitors,
     long SignedInViews,
     long Crawlers,
-    long DetailsViews,
+    long? DetailsViews,
+    long ServedDetailsViews,
     long ActionClicks,
     long SignInPage,
     long LinksSent,

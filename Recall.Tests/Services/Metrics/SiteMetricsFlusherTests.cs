@@ -108,7 +108,7 @@ public sealed class SiteMetricsFlusherTests
         await flusher.StartAsync(CancellationToken.None);
 
         _buffer.Increment(SiteMetricKeys.CodeRedeemed);
-        _buffer.Increment(SiteMetricKeys.PageView(SitePage.Series, signedIn: false));
+        _buffer.Increment(SiteMetricKeys.ServedView(SitePage.Series, signedIn: false));
         await flusher.StopAsync(CancellationToken.None);
 
         (await StoredAsync()).Should().BeEquivalentTo(new Dictionary<string, long>

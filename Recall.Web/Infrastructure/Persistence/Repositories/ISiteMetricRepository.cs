@@ -14,4 +14,7 @@ public interface ISiteMetricRepository
 
     /// <summary>Every stored count from <paramref name="from"/> to <paramref name="to"/>, both included.</summary>
     Task<IReadOnlyList<SiteMetricCount>> GetAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
+
+    /// <summary>The first day with a stored count of any key that starts with <paramref name="keyPrefix"/>, or null when there is none.</summary>
+    Task<DateOnly?> GetFirstDateAsync(string keyPrefix, CancellationToken cancellationToken = default);
 }

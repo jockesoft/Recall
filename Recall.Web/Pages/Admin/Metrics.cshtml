@@ -11,17 +11,30 @@
     <a asp-page="/Admin/Index" class="tvdb-back-link"><i class="@Icons.Back" aria-hidden="true"></i> Admin</a>
 
     <h1 class="mb-2">Site metrics</h1>
-    <p class="tvdb-prose text-muted mb-4">
+    <p class="tvdb-prose text-muted mb-3">
         Daily totals by UTC date, with nothing about who visited. Views by known crawlers are counted on their own
         and left out of every other figure. Today is @DisplayDate.Format(report.Today, Model.Today) and still counting.
         Counts before @DisplayDate.Format(CrawlerUserAgents.WidenedOn, Model.Today), when crawler detection was widened, include some crawlers as visitors.
+    </p>
+    <p class="tvdb-prose text-muted mb-4" id="confirmedNote">
+        Visitors' views are the ones their browser confirmed: the page sends back a signed "page shown" signal once it
+        has loaded and is on screen, which a scraper that does not run the page's script never does. Served views, every
+        page the server sent to a browser that did not name itself a crawler, are beside them in the daily table.
+        @if (report.ConfirmedSince is { } confirmedSince)
+        {
+            <text>Confirmed counting started on @DisplayDate.Format(confirmedSince, Model.Today), the day it was deployed; days before it show a dash.</text>
+        }
+        else
+        {
+            <text>Confirmed counting starts on the day it is deployed; no confirmed view has been counted yet.</text>
+        }
     </p>
 
     <section class="tvdb-page-section" aria-labelledby="funnelHeading">
         <h2 id="funnelHeading">Sign-up funnel</h2>
         <p class="tvdb-meta mb-3">
             Two paths: visitors who pressed an action on a Details page first, and visitors who came to sign in on their own.
-            A press is followed one step at a time, so each of its steps is counted once. A share never shows above 100%:
+            The action path starts from visitors' Details views confirmed by the browser. A press is followed one step at a time, so each of its steps is counted once. A share never shows above 100%:
             a day ends at midnight UTC, and a step can fall on the day after the one before it.
         </p>
 
@@ -71,9 +84,11 @@
                     <tr>
                         <th scope="col">Date</th>
                         <th scope="col" class="text-end">Visitor views</th>
+                        <th scope="col" class="text-end">Visitor views, served</th>
                         <th scope="col" class="text-end">Signed-in views</th>
                         <th scope="col" class="text-end">Crawler views</th>
                         <th scope="col" class="text-end">Details views</th>
+                        <th scope="col" class="text-end">Details views, served</th>
                         <th scope="col" class="text-end">Actions pressed</th>
                         <th scope="col" class="text-end">Sign-in page</th>
                         <th scope="col" class="text-end">Emails sent</th>
@@ -88,9 +103,11 @@
                         <tr>
                             <th scope="row" class="text-nowrap">@DisplayDate.Format(day.Date, Model.Today)</th>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.Visitors)</td>
+                            <td class="text-end tvdb-mono">@MetricsModel.Count(day.ServedVisitors)</td>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.SignedInViews)</td>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.Crawlers)</td>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.DetailsViews)</td>
+                            <td class="text-end tvdb-mono">@MetricsModel.Count(day.ServedDetailsViews)</td>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.ActionClicks)</td>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.SignInPage)</td>
                             <td class="text-end tvdb-mono">@MetricsModel.Count(day.LinksSent)</td>
@@ -102,7 +119,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="tvdb-meta mt-2 mb-0">Details views are visitors' views of Series, Movie and Episode pages. Sign-ins are by the link or the code.</p>
+        <p class="tvdb-meta mt-2 mb-0">Visitor and Details views are confirmed by the browser; the served columns beside them count every page sent, so the gap between the two is roughly the scrapers that pass for browsers. Details views are visitors' views of Series, Movie and Episode pages. Sign-ins are by the link or the code.</p>
     </section>
 
     <section class="tvdb-page-section" aria-labelledby="actionsHeading">

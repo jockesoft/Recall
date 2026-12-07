@@ -49,4 +49,23 @@ public sealed class SiteMetricRepositoryTests
         (await repo.GetAsync(Day.AddDays(-1), Day)).Sum(c => c.Count).Should().Be(11);
         (await read.SiteMetrics.CountAsync()).Should().Be(3, "one row per day and key");
     }
+
+    [Test]
+    public async Task GetFirstDateAsync_Should_GiveTheFirstDayOfAnyKeyWithThePrefix_OrNull()
+    {
+        await using var db = new AppDbContext(_options);
+        var repository = new SiteMetricRepository(db);
+
+        (await repository.GetFirstDateAsync(SiteMetricKeys.ConfirmedViewPrefix)).Should().BeNull();
+
+        await repository.AddAsync(
+        [
+            new(Day.AddDays(-40), "view.series.anon", 9),          // older, but another key
+            new(Day.AddDays(-3), "confirmed.series.anon", 1),
+            new(Day.AddDays(-5), "confirmed.landing.anon", 2),
+            new(Day, "confirmed.movie.anon", 4)
+        ]);
+
+        (await repository.GetFirstDateAsync(SiteMetricKeys.ConfirmedViewPrefix)).Should().Be(Day.AddDays(-5));
+    }
 }
