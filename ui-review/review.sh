@@ -2,7 +2,7 @@
 # UI review harness: screenshots of every page with realistic data, without
 # touching the development database.
 #
-#   ./review.sh setup      clone recall_db twice, fetch extra titles, seed (seed.sql)
+#   ./review.sh setup      clone recall_db twice, move the seeded clone's watches up to yesterday (fresh-watches.sql), fetch extra titles, seed (seed.sql)
 #   ./review.sh start      start three app instances on the clones
 #   ./review.sh capture    run the Playwright capture (Capture/), writes screenshots/
 #   ./review.sh import-progress on|off   add or remove an import that is still running (used by the capture)
@@ -152,6 +152,18 @@ setup() {
       UPDATE cached_series_extended SET retrieved_utc = now();
       UPDATE cached_episode_extended SET retrieved_utc = now();"
   done
+
+  # The dev user's real history only ages; in the seeded clone it is moved forward
+  # by one fixed offset so the latest watch is yesterday (fresh-watches.sql).
+  [ "$SEEDED_DB" != "$SOURCE_DB" ] || { echo "refusing to move watches in $SOURCE_DB" >&2; exit 1; }
+  local offset
+  offset="$(psql_db "$SEEDED_DB" < "$ROOT/ui-review/fresh-watches.sql")"
+  echo "$offset" > "$RUN/watch-offset-days.txt"
+  if [ "$offset" -gt 0 ]; then
+    echo "moved the dev user's watches in $SEEDED_DB forward by $offset day(s): the latest is now yesterday (UTC)"
+  else
+    echo "the dev user's watches in $SEEDED_DB are recent already: moved by 0 days"
+  fi
 
   psql_db "$EMPTY_DB" -c "
     TRUNCATE tracked_series, tracked_movie, episode_watch, user_movie_watch, user_like, user_rating,
