@@ -32,6 +32,11 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- sitemaps.org's schema for sitemap files (0.9), for SitemapSchema. -->
+      <EmbeddedResource Include="TestSupport/Sitemap/sitemap.xsd" LogicalName="Recall.Tests.Sitemap.sitemap.xsd" />
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\Recall.Web\Recall.Web.csproj" />
     </ItemGroup>
 

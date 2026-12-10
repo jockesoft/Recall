@@ -24,12 +24,13 @@ public sealed class SitemapService(IDbContextFactory<AppDbContext> dbContextFact
         var movies = moviesTask.Result.Count <= room
             ? moviesTask.Result
             : moviesTask.Result.Take(room).ToList();
-        room -= movies.Count;
 
-        var episodes = await GetCachedEpisodesAsync(room, cancellationToken);
-
-        return new SitemapContent(series, movies, episodes);
+        return new SitemapContent(series, movies);
     }
+
+    // retrieved_utc orders the rows (the most recently refreshed first, for a
+    // trim) but is not given as the entry's change time: it is the time of the
+    // last fetch, not of the last change (SitemapEntry).
 
     public async Task<IReadOnlyList<SitemapEntry>> GetCachedSeriesAsync(int limit, CancellationToken cancellationToken = default)
     {
@@ -38,16 +39,17 @@ public sealed class SitemapService(IDbContextFactory<AppDbContext> dbContextFact
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var rows = await dbContext.CachedSeriesAggregates
+        var ids = await dbContext.CachedSeriesAggregates
             .AsNoTracking()
             .GroupBy(x => x.TvdbId)
-            .Select(g => new { TvdbId = g.Key, LastModifiedUtc = g.Max(x => x.RetrievedUtc) })
-            .OrderByDescending(x => x.LastModifiedUtc)
+            .Select(g => new { TvdbId = g.Key, RetrievedUtc = g.Max(x => x.RetrievedUtc) })
+            .OrderByDescending(x => x.RetrievedUtc)
             .ThenBy(x => x.TvdbId)
             .Take(limit)
+            .Select(x => x.TvdbId)
             .ToListAsync(cancellationToken);
 
-        return rows.Select(x => new SitemapEntry(x.TvdbId, x.LastModifiedUtc)).ToList();
+        return ids.Select(id => new SitemapEntry(id)).ToList();
     }
 
     public async Task<IReadOnlyList<SitemapEntry>> GetCachedMoviesAsync(int limit, CancellationToken cancellationToken = default)
@@ -57,33 +59,16 @@ public sealed class SitemapService(IDbContextFactory<AppDbContext> dbContextFact
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var rows = await dbContext.CachedMovieAggregates
+        var ids = await dbContext.CachedMovieAggregates
             .AsNoTracking()
             .GroupBy(x => x.TvdbId)
-            .Select(g => new { TvdbId = g.Key, LastModifiedUtc = g.Max(x => x.RetrievedUtc) })
-            .OrderByDescending(x => x.LastModifiedUtc)
+            .Select(g => new { TvdbId = g.Key, RetrievedUtc = g.Max(x => x.RetrievedUtc) })
+            .OrderByDescending(x => x.RetrievedUtc)
             .ThenBy(x => x.TvdbId)
             .Take(limit)
+            .Select(x => x.TvdbId)
             .ToListAsync(cancellationToken);
 
-        return rows.Select(x => new SitemapEntry(x.TvdbId, x.LastModifiedUtc)).ToList();
-    }
-
-    public async Task<IReadOnlyList<SitemapEntry>> GetCachedEpisodesAsync(int limit, CancellationToken cancellationToken = default)
-    {
-        if (limit <= 0)
-            return [];
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        var rows = await dbContext.CachedEpisodesExtended
-            .AsNoTracking()
-            .OrderByDescending(x => x.RetrievedUtc)
-            .ThenBy(x => x.EpisodeTvdbId)
-            .Take(limit)
-            .Select(x => new { x.EpisodeTvdbId, x.RetrievedUtc })
-            .ToListAsync(cancellationToken);
-
-        return rows.Select(x => new SitemapEntry(x.EpisodeTvdbId, x.RetrievedUtc)).ToList();
+        return ids.Select(id => new SitemapEntry(id)).ToList();
     }
 }

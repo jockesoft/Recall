@@ -44,7 +44,7 @@ public sealed class SitemapServiceTests
     }
 
     [Test]
-    public async Task GetCachedSeriesAsync_Should_DedupeByTvdbId_KeepingLatestRetrievedUtc()
+    public async Task GetCachedSeriesAsync_Should_DedupeByTvdbId_OrderingByTheLatestRetrievedUtc()
     {
         var now = DateTime.UtcNow;
 
@@ -59,9 +59,8 @@ public sealed class SitemapServiceTests
 
         var result = await NewService().GetCachedSeriesAsync(limit: 100);
 
-        result.Should().HaveCount(2);
-        result.Single(e => e.TvdbId == 1).LastModifiedUtc.Should().BeCloseTo(now, TimeSpan.FromSeconds(1));
-        result.Single(e => e.TvdbId == 2).LastModifiedUtc.Should().BeCloseTo(now.AddDays(-1), TimeSpan.FromSeconds(1));
+        // Series 1's newest row (Spanish, now) beats series 2's (a day ago).
+        result.Select(e => e.TvdbId).Should().Equal(1, 2);
     }
 
     [Test]
@@ -82,22 +81,16 @@ public sealed class SitemapServiceTests
     }
 
     [Test]
-    public async Task GetCachedEpisodesAsync_Should_ReturnOneEntryPerEpisode()
+    public async Task Entries_Should_CarryNoChangeTime_BecauseTheRetrievalTimeIsNotOne()
     {
-        var now = DateTime.UtcNow;
+        // retrieved_utc is rewritten by every refresh whether or not anything
+        // changed, so it is never offered as the sitemap's lastmod.
+        await SeedAsync(series: 2, movies: 2, episodes: 0);
 
-        await using (var db = new AppDbContext(_dbOptions))
-        {
-            db.CachedEpisodesExtended.AddRange(
-                new CachedEpisodeExtendedEntity { EpisodeTvdbId = 100, Name = "Ep1", Payload = "{}", RetrievedUtc = now },
-                new CachedEpisodeExtendedEntity { EpisodeTvdbId = 200, Name = "Ep2", Payload = "{}", RetrievedUtc = now.AddHours(-2) });
-            await db.SaveChangesAsync();
-        }
+        var content = await NewService().GetCachedContentAsync(maxEntries: 100);
 
-        var result = await NewService().GetCachedEpisodesAsync(limit: 100);
-
-        result.Should().HaveCount(2);
-        result.Select(e => e.TvdbId).Should().BeEquivalentTo([100, 200]);
+        content.Series.Should().OnlyContain(e => e.LastChangedUtc == null);
+        content.Movies.Should().OnlyContain(e => e.LastChangedUtc == null);
     }
 
     private async Task SeedAsync(int series, int movies, int episodes)
@@ -111,50 +104,24 @@ public sealed class SitemapServiceTests
         db.CachedMovieAggregates.AddRange(Enumerable.Range(1, movies).Select(i =>
             new CachedMovieAggregateEntity { TvdbId = i, Language = "eng", Name = $"M{i}", Payload = "{}", RetrievedUtc = now.AddHours(-i) }));
         db.CachedEpisodesExtended.AddRange(Enumerable.Range(1, episodes).Select(i =>
-            new CachedEpisodeExtendedEntity { EpisodeTvdbId = i, Name = $"E{i}", Payload = "{}", RetrievedUtc = now.AddHours(-i) }));
+            new CachedEpisodeExtendedEntity { EpisodeTvdbId = 1000 + i, Name = $"E{i}", Payload = "{}", RetrievedUtc = now.AddHours(-i) }));
         await db.SaveChangesAsync();
     }
 
     [Test]
-    public async Task GetCachedContentAsync_Should_ReturnEverything_WhenItFits()
+    public async Task GetCachedContentAsync_Should_ReturnEverySeriesAndMovie_AndNoEpisodes_WhenItFits()
     {
         await SeedAsync(series: 3, movies: 2, episodes: 4);
 
         var content = await NewService().GetCachedContentAsync(maxEntries: 100);
 
-        content.Series.Should().HaveCount(3);
-        content.Movies.Should().HaveCount(2);
-        content.Episodes.Should().HaveCount(4);
-        content.Count.Should().Be(9);
+        content.Series.Select(e => e.TvdbId).Should().Equal(1, 2, 3);
+        content.Movies.Select(e => e.TvdbId).Should().Equal(1, 2);
+        content.Count.Should().Be(5, "cached episodes are not sitemap entries");
     }
 
     [Test]
-    public async Task GetCachedContentAsync_Should_FillSeriesAndMoviesFirst_ThenEpisodesWithWhatIsLeft()
-    {
-        await SeedAsync(series: 3, movies: 2, episodes: 10);
-
-        var content = await NewService().GetCachedContentAsync(maxEntries: 8);
-
-        content.Series.Should().HaveCount(3);
-        content.Movies.Should().HaveCount(2);
-        content.Episodes.Select(e => e.TvdbId).Should().Equal([1, 2, 3], "only three slots remain, and they go to the most recently refreshed episodes");
-        content.Count.Should().Be(8);
-    }
-
-    [Test]
-    public async Task GetCachedContentAsync_Should_DropEpisodesEntirely_WhenSeriesAndMoviesUseTheWholeAllowance()
-    {
-        await SeedAsync(series: 3, movies: 2, episodes: 10);
-
-        var content = await NewService().GetCachedContentAsync(maxEntries: 5);
-
-        content.Series.Should().HaveCount(3);
-        content.Movies.Should().HaveCount(2);
-        content.Episodes.Should().BeEmpty();
-    }
-
-    [Test]
-    public async Task GetCachedContentAsync_Should_PutSeriesBeforeMovies_WhenEvenThoseDoNotAllFit()
+    public async Task GetCachedContentAsync_Should_PutSeriesBeforeMovies_WhenNotAllFit()
     {
         await SeedAsync(series: 3, movies: 4, episodes: 10);
 
@@ -162,7 +129,6 @@ public sealed class SitemapServiceTests
 
         content.Series.Should().HaveCount(3);
         content.Movies.Select(e => e.TvdbId).Should().Equal(1, 2);
-        content.Episodes.Should().BeEmpty();
 
         var tighter = await NewService().GetCachedContentAsync(maxEntries: 2);
 
@@ -179,18 +145,17 @@ public sealed class SitemapServiceTests
         (await NewService().GetCachedContentAsync(maxEntries: 0)).Count.Should().Be(0);
         (await NewService().GetCachedContentAsync(maxEntries: -5)).Count.Should().Be(0);
 
-        for (var max = 1; max <= 16; max++)
-            (await NewService().GetCachedContentAsync(max)).Count.Should().Be(Math.Min(max, 15));
+        for (var max = 1; max <= 7; max++)
+            (await NewService().GetCachedContentAsync(max)).Count.Should().Be(Math.Min(max, 5));
     }
 
     [Test]
     public async Task EachKind_Should_BeOrderedMostRecentlyRefreshedFirst_AndHonorItsLimit()
     {
-        await SeedAsync(series: 5, movies: 5, episodes: 5);
+        await SeedAsync(series: 5, movies: 5, episodes: 0);
         var service = NewService();
 
         (await service.GetCachedSeriesAsync(limit: 3)).Select(e => e.TvdbId).Should().Equal(1, 2, 3);
         (await service.GetCachedMoviesAsync(limit: 3)).Select(e => e.TvdbId).Should().Equal(1, 2, 3);
-        (await service.GetCachedEpisodesAsync(limit: 3)).Select(e => e.TvdbId).Should().Equal(1, 2, 3);
     }
 }
