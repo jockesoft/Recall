@@ -12,7 +12,8 @@ namespace Recall.Web.Services.External.TheTvDb;
 /// </summary>
 public static partial class PersonUrl
 {
-    private const string BaseUrl = "https://thetvdb.com/people/";
+    /// <summary>Where a person's page is on TheTVDB; the slug ("261868-lorenzo-lamas") follows.</summary>
+    public const string BaseUrl = "https://thetvdb.com/people/";
 
     /// <summary>The absolute link, or null for anything that is not one to a person: no link is better than a broken one.</summary>
     public static string? Normalize(string? url)

@@ -142,6 +142,11 @@ else
 app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 
+// Person links printed under our Details pages before 2026-12-01
+// ("/Movies/Details/300345-gary-sinise") are sent on to TheTVDB with a 301,
+// before routing, so they reach no page and are not counted as page views.
+app.UseMiddleware<OldPersonLinkRedirectMiddleware>();
+
 // A response that ends with an error status and no body (an unknown URL, a
 // rejected form, a rate limit) is re-run as Pages/Status, so the visitor gets
 // a page inside the layout with the original status code instead of a blank one.
