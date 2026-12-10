@@ -21,8 +21,8 @@ namespace Recall.Tests.Pages;
 
 /// <summary>
 /// Episodes/Details is the one place OMDb is called on a request path. It is
-/// also public and listed in the sitemap, so an anonymous visitor (or a
-/// crawler) must never be able to trigger that call.
+/// also public and indexable (crawlers reach it through the series pages), so
+/// an anonymous visitor (or a crawler) must never be able to trigger that call.
 /// </summary>
 [TestFixture]
 public class EpisodeDetailsOmdbTests

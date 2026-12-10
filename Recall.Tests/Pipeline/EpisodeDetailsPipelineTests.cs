@@ -269,6 +269,15 @@ public sealed class EpisodeDetailsPipelineTests
         html.Should().Contain("Episode 1 of 3 · Season 1").And.NotContain("role=\"progressbar\"");
     }
 
+    [Test]
+    public async Task ThePage_Should_StayIndexable_WithItsCanonical_ThoughTheSitemapLeavesEpisodesOut()
+    {
+        var html = await _visitor.GetStringAsync($"/Episodes/Details/{E1}");
+
+        html.Should().Contain("<meta name=\"robots\" content=\"index, follow\" />");
+        html.Should().Contain($"<link rel=\"canonical\" href=\"https://recall.nu/Episodes/Details/{E1}\" />");
+    }
+
     /// <summary>The page with its whitespace collapsed and its entities decoded ("·"), for plain matching.</summary>
     private static async Task<string> PageAsync(HttpClient client, int episodeId) =>
         WebUtility.HtmlDecode(Regex.Replace(await client.GetStringAsync($"/Episodes/Details/{episodeId}"), @"\s+", " "));
